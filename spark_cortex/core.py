@@ -9,13 +9,13 @@ from .vault import YOU, Vault
 
 class Cortex:
     def __init__(self, folder, demo=False, vault=None):
-        """folder: ~/.spark-os. The settings are cortex.yaml in it, everything else is in cortex/."""
-        self.folder, self.demo, self.lock = Path(folder), demo, threading.RLock()
+        """folder: ~/.spark-os. The settings are cortex.yaml in it, everything else is in cortex/. demo: True, or "dense" for the big one."""
+        self.folder, self.demo, self.dense, self.lock = Path(folder), bool(demo), demo == "dense", threading.RLock()
         self.file, self.data, self.asked_vault = self.folder / "cortex.yaml", self.folder / "cortex", vault
         if demo:
             from . import demo as show
             self.settings, self.actor = {"vault": "", "models": show.MODELS}, show.Actor(self)
-            show.fill(self.data)
+            show.fill(self.data, self.dense)
         else:
             self.settings = config.check(config.read(self.file))
         self.vault, self.sessions = Vault(self.vault_folder(self.settings), self.data), Sessions(self.data)

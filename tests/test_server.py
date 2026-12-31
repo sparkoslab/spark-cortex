@@ -1,16 +1,19 @@
 """The server over HTTP: the page's calls, Setup, the locks, the port, the demo and the command line."""
 import json
+import math
 import os
+import re
 import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from pathlib import Path
 from unittest import mock
 
-from spark_cortex import config, safe
+from spark_cortex import config, galaxy, graph, safe
 
 from .helpers import ROOT, Case, Models, free_port, wait
 
@@ -55,6 +58,70 @@ class Demo(Case):
         got = self.get("search?q=timer")
         self.assertTrue(got["notes"] and got["said"] and got["old"])
         self.assertTrue(self.get("search?q=backups")["notes"][-1]["replaced_by"])
+
+
+class Galaxy(Case):
+    """The made-up homelab with 180 memories, and the 3D map it is drawn from."""
+
+    def test_180_memories_on_six_even_arms(self):
+        g, items = graph.example()
+        self.assertEqual((len(g["nodes"]), len(g["lobes"])), (180, 6))
+        self.assertGreaterEqual(len(g["edges"]), 350)
+        arms = Counter(n["l"] for n in g["nodes"])
+        self.assertEqual((len(arms), min(arms.values()) >= 25, max(arms.values()) <= 35), (6, True, True), arms)
+        self.assertGreater(sum(e[2] == 0 for e in g["edges"]), 250)                                 # most strands are links somebody wrote
+        self.assertEqual({n["id"] for n in g["nodes"] if not n["d"]}, set())
+        for arm in range(6):                                 # each arm sweeps outward and around, and no two of them share a direction
+            at = sorted((n["m"], math.hypot(n["x"], n["z"])) for n in g["nodes"] if n["l"] == arm)
+            self.assertLess(at[0][1] + .8, at[-1][1])
+        turn = sorted(math.atan2(x["c"][2], x["c"][0]) for x in g["lobes"])
+        self.assertTrue(all(abs(b - a - math.tau / 6) < .01 for a, b in zip(turn, turn[1:])), turn)
+        self.assertEqual(json.dumps(graph.example()[0]), json.dumps(g))
+
+    def test_every_link_leads_somewhere(self):
+        _, items = graph.example()
+        for _, _, key, _, _, _, text in galaxy.notes():
+            for to in re.findall(r"\[\[([^\]]+)", text):
+                self.assertIn(to, items, key)
+        for id, (_, turns) in galaxy.talks().items():
+            self.assertTrue(set(turns[1][4]) <= set(items), id)
+
+    def test_the_dense_demo_is_a_real_vault(self):
+        self.start(demo="dense")
+        s, g = self.get("state"), self.get("graph")
+        self.assertEqual((s["demo"], s["dense"], len(self.get("notes")["notes"]), len(s["sessions"]), len(self.get("archive")["trail"])), (True, True, 150, 18, 12))
+        self.assertEqual((len(g["nodes"]), g["example"]), (180, False))
+        self.assertIn("Heat it first", self.get("search?q=level+the+bed")["notes"][0]["description"])
+        self.post("add", {"title": "The ladder", "text": "In the garage, next to [[tool-wall]]."})
+        g = self.get("graph")                                # the map grows with the vault
+        at = {n["id"]: i for i, n in enumerate(g["nodes"])}
+        self.assertIn([*sorted((at["the-ladder"], at["tool-wall"])), 0], g["edges"])
+        self.post("say", {"text": "How long does the pump run?", "model": "Local model"})
+        self.assertIn("20 seconds", self.answered()["text"])
+
+    def test_the_example_never_mixes_with_your_notes(self):
+        self.start()
+        self.post("add", {"title": "My note", "text": "Mine"})
+        mine, full = self.get("graph"), self.get("graph?galaxy=full")
+        self.assertEqual((mine["example"], mine["demo"], full["example"], len(full["nodes"])), (False, False, True, 180))
+        self.assertIn("my-note", [n["id"] for n in mine["nodes"]])
+        self.assertNotIn("my-note", [n["id"] for n in full["nodes"]])
+        self.assertEqual(self.get("note?id=tool-wall&galaxy=full")["title"], "Tool wall")
+        self.get("note?id=tool-wall", 404)
+        self.get("graph?galaxy=other", 400)
+        self.assertEqual(len(self.get("notes")["notes"]), 1)
+        self.assertEqual(self.get("graph?galaxy=mine")["nodes"], mine["nodes"])
+
+    def test_links_the_way_people_write_them(self):
+        self.start()
+        for name, text in (("a.md", "[[Big Pump]] [[old name|that one]] [[nobody]]"), ("sub/big-pump.md", "---\ntitle: Big Pump\naliases: [old name]\n---\nWater"), ("home.md", "---\ntags: [builds]\n---\nserver server")):
+            p = self.cortex.vault.root / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text)
+        g = self.get("graph")
+        at = {n["id"]: i for i, n in enumerate(g["nodes"])}
+        self.assertEqual([e for e in g["edges"] if e[2] == 0], [[*sorted((at["a"], at["sub/big-pump"])), 0]])
+        self.assertEqual(g["lobes"][g["nodes"][at["home"]]["l"]]["id"], "builds")                    # a tag beats the words
 
 
 class Own(Case):
@@ -179,15 +246,16 @@ class Command(Case):
         self.assertEqual(self.cli("--port", "99999").returncode, 1)
 
     def test_demo_starts_fast_and_cleans_up(self):
-        for sig in (signal.SIGINT, signal.SIGTERM):
+        for sig, flag, size in ((signal.SIGINT, "--demo", 16), (signal.SIGTERM, "--dense-demo", 150)):
             tmp, self.port = self.folder(), free_port()
             began = time.time()
-            p = subprocess.Popen([sys.executable, "-m", "spark_cortex", "--demo", "--port", str(self.port)], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env={**os.environ, "TMPDIR": str(tmp)},
+            p = subprocess.Popen([sys.executable, "-m", "spark_cortex", flag, "--port", str(self.port)], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env={**os.environ, "TMPDIR": str(tmp)},
                                  preexec_fn=lambda: signal.signal(signal.SIGINT, signal.default_int_handler))
             self.addCleanup(p.communicate)
             self.addCleanup(p.kill)
             self.assertIn("http://localhost:%d" % self.port, p.stdout.readline())
             self.assertTrue(self.get("state")["demo"])
+            self.assertEqual(len(self.get("notes")["notes"]), size)
             self.assertLess(time.time() - began, 2)
             self.assertEqual(len(os.listdir(tmp)), 1)
             p.send_signal(sig)

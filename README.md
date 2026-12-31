@@ -2,7 +2,7 @@
 
 One memory for every AI model you use. Your notes and your conversations are plain files on your own disk. Switch models, or cancel one, and the next one carries on where the last one stopped.
 
-![Switching models: the next one gets your rules, matching notes and the whole conversation](docs/switch.jpg)
+![The 3D view: 180 linked memories on six arms](docs/galaxy.jpg)
 
 ## Try it in ten seconds
 
@@ -14,7 +14,7 @@ cd spark-cortex
 python3 -m spark_cortex --demo
 ```
 
-Open <http://localhost:8338>. You get a made-up workshop with 16 notes and three conversations. Then try this:
+Open <http://localhost:8338>. You get a made-up workshop with 16 notes and three conversations. For the galaxy in the picture, start it with `--dense-demo`: the same workshop in a whole homelab of 180 linked memories. Then try this:
 
 1. Open **Conversations** and write: *Remember that the ladder is in the garage*
 2. Change the model next to the message box, and press **See it** to read exactly what the next model gets
@@ -28,7 +28,12 @@ The demo's models are small scripts that look things up in the notes and read th
 - **Front door.** One page with your rules and what is going on right now. Every model reads it first
 - **Eternal sessions.** Conversations are kept word for word, whichever model answered
 - **Nothing gets lost.** Before a note changes, the version before it goes to the archive. Nothing is deleted
+- **A 3D view.** Every star is a note, a conversation or an earlier version. Every strand is a link you wrote, a shared topic, or the next in time. Click a star to read it. `cortex3d.html?galaxy=full` shows the example galaxy, whatever is in your own vault
 - **Any model.** Ollama, LM Studio, llama.cpp, vLLM, or anything with the same chat format. Agents that speak MCP can join too
+
+| A memory and everything it is linked to | Another model takes over |
+|---|---|
+| ![One note in the 3D view with its links](docs/memory.jpg) | ![The next model gets your rules, matching notes and the whole conversation](docs/switch.jpg) |
 
 | What the next model reads | What changed, and the way back |
 |---|---|
@@ -107,16 +112,16 @@ A note can be of the type rule, now, project, howto, reference, person, note, id
 
 | | State |
 |---|---|
-| Notes, archive, sessions, search, MCP, the page | 81 automatic tests, the page in a real browser engine (Chromium), desktop and phone size |
+| Notes, archive, sessions, search, MCP, the page | 91 automatic tests, the page in a real browser engine (Chromium), desktop and phone size |
 | Several programs writing at once | Tested with two programs and 20 writers |
 | MCP | Tested with the official Python SDK as the client. **Not tried with a particular agent app yet** |
 | Talking to models | Tested with pretend servers, and one short talk with a real 30B model on a home server: it answered from the notes and saved one |
 | Ollama, LM Studio, llama.cpp themselves, and cloud models | **Not tried yet** |
 | A real Obsidian on the same folder | **Not tried yet.** Its file format and its way of saving are tested |
-| Linux | Every test but the browser ones, in a Debian 12 container |
+| Linux | Every test of version 1 but the browser ones, in a Debian 12 container |
 | Windows, Safari, a real phone | Not tried yet |
 
-With 5,000 notes on a Mac, the first look at the folder took 5 seconds, a search about a tenth of a second, and saving a change a third of a second.
+The 3D view of 2,400 notes takes about 4 seconds the first time and again after a change. With 5,000 notes on a Mac, the first look at the folder took 5 seconds, a search about a tenth of a second, and saving a change a third of a second.
 
 ```bash
 python3 -m unittest                     # the browser tests need playwright with its Chromium, or they are skipped

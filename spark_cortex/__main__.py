@@ -1,5 +1,6 @@
 """python3 -m spark_cortex            open http://localhost:8338
 python3 -m spark_cortex --demo     a made-up workshop to look around in, nothing needed
+python3 -m spark_cortex --dense-demo   the same with a whole homelab around it: 180 linked memories
 python3 -m spark_cortex --lan      also usable from your phone and other screens at home, with a key
 
 For agents and scripts:
@@ -57,17 +58,27 @@ class Page:
     def state(self, r):
         c = self.c
         c.vault.sync()
-        return {"demo": c.demo, "sessions": c.sessions.list(), "models": [{"name": m["name"], "cloud": m["cloud"]} for m in c.settings["models"]], "busy": dict(c.busy), "trouble": dict(c.trouble),
+        return {"demo": c.demo, "dense": c.dense, "sessions": c.sessions.list(), "models": [{"name": m["name"], "cloud": m["cloud"]} for m in c.settings["models"]], "busy": dict(c.busy), "trouble": dict(c.trouble),
                 "rev": "%s.%s.%s" % (c.vault.root.name, c.vault.index.state("rev"), c.sessions.index.state("rev"))}
 
 
     def graph(self, r):
-        payload, _ = graph.build_graph(self.c)
-        return payload
+        payload, _ = self.galaxy(r)
+        return {**payload, "example": self.example(r), "demo": self.c.demo}
+
+    def example(self, r):
+        """?galaxy=full shows the made-up homelab, ?galaxy=mine your own notes. Without a wish the small demo shows the homelab, everybody else their own."""
+        wish = r.arg("galaxy") or ("full" if self.c.demo and not self.c.dense else "mine")
+        if wish not in ("full", "mine"):
+            raise Problem("galaxy is full or mine")
+        return wish == "full" and not self.c.dense            # with --dense-demo your own notes are the homelab
+
+    def galaxy(self, r):
+        return graph.example() if self.example(r) else graph.current(self.c)
 
     def note(self, r):
         nid = r.arg("id", "")
-        _, items = graph.build_graph(self.c)
+        _, items = self.galaxy(r)
         it = items.get(nid)
         if not it:
             raise Problem("note not found", 404)
@@ -160,6 +171,7 @@ def arguments(argv):
     p.add_argument("command", nargs="?", choices=["serve", "mcp", *COMMANDS], default="serve", metavar="command")
     p.add_argument("words", nargs="*")
     p.add_argument("--demo", action="store_true", help="a made-up workshop with pretend models; your own notes are not touched")
+    p.add_argument("--dense-demo", action="store_true", help="the demo with a whole made-up homelab in it: 180 memories")
     p.add_argument("--vault", help="the folder with your notes, for example an Obsidian vault (default ~/.spark-os/cortex/vault)")
     p.add_argument("--folder", default=os.environ.get("SPARK_OS_FOLDER") or "~/.spark-os", help="where cortex.yaml and the conversations live (default ~/.spark-os)")
     p.add_argument("--as", dest="name", help="mcp: the name this agent signs its notes with")
@@ -170,6 +182,7 @@ def main(argv=None):
     if sys.version_info < (3, 9):
         raise SystemExit("Spark Cortex needs Python 3.9 or newer")
     args = arguments(argv)
+    args.demo = "dense" if args.dense_demo else args.demo
     if args.command == "serve" and args.port and web.taken(args.port):
         web.start(web.App("Spark Cortex", "."), args, "")            # says so in one line and stops, before anything is opened
     if threading_main():

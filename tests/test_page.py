@@ -144,10 +144,11 @@ class Page(Case):
         p.wait_for_selector(".cards")
         self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), 390)
 
-    def test_cortex3d_webgl(self):
-        self.start(demo=True)
+    def galaxy(self, where="", size=(1280, 800), **kw):
+        """The 3D map, wired to the test, and how bright the drawing is: (share of lit points, share of very bright ones)."""
+        self.start(**kw)
         self.url, self.bad = "http://localhost:%d" % self.port, []
-        ctx = self.browser.new_context(viewport={"width": 1280, "height": 800})
+        ctx = self.browser.new_context(viewport={"width": size[0], "height": size[1]}, reduced_motion="reduce")
         self.addCleanup(ctx.close)
         p = ctx.new_page()
         p.set_default_timeout(10000)
@@ -155,13 +156,67 @@ class Page(Case):
         p.on("console", lambda m: self.bad.append(m.text) if m.type == "error" else None)
         p.on("request", lambda r: self.bad.append("OUTSIDE " + r.url) if r.url.startswith("http") and not r.url.startswith(self.url) else None)
         self.addCleanup(lambda: self.assertEqual(self.bad, []))
-        p.goto(self.url + "/cortex3d.html")
+        p.goto(self.url + "/cortex3d.html" + where)
         p.wait_for_selector("body.ready")
         p.wait_for_selector("#lobes button")
+        return p
+
+    @staticmethod
+    def light(p):
+        p.wait_for_timeout(1500)
+        return p.evaluate("""() => new Promise(done => requestAnimationFrame(() => { const v = document.getElementById("c"), t = document.createElement("canvas"); t.width = 320; t.height = 200;
+            const g = t.getContext("2d"); g.drawImage(v, 0, 0, 320, 200); const q = g.getImageData(0, 0, 320, 200).data; let lit = 0, hot = 0;
+            for (let i = 0; i < q.length; i += 4) { lit += q[i + 2] > 60; hot += q[i + 2] > 170; } done([lit / 64000, hot / 64000]); }))""")
+
+    def test_cortex3d_webgl(self):
+        p = self.galaxy(demo=True)
         p.click("#fire")
-        p.wait_for_timeout(800)
-        p.screenshot(path="/tmp/spark_cortex_3d_qc.png")
-        self.assertIn("neurons", (p.locator("#count").text_content() or "").lower())
+        self.assertIn("180 neurons", p.locator("#count").text_content())
+        self.assertEqual(p.inner_text("#id b"), "Example galaxy")
+        full = self.light(p)
+        p.click("#own")                                      # from the example to the small workshop
+        p.wait_for_selector("#id b:text-is('Spark Cortex')")
+        p.wait_for_selector("body.ready")
+        self.assertIn("23 neurons", p.locator("#count").text_content())
+        small = self.light(p)
+        self.assertGreater(full[0], .12, full)               # dense: a good part of the picture glows
+        self.assertGreater(full[1], .004, full)              # vivid: with bright stars in it
+        self.assertGreater(full[1], 1.5 * small[1], (full, small))
+
+    def test_the_galaxy_on_a_phone(self):
+        p = self.galaxy(size=(390, 844), demo="dense")
+        self.assertTrue(p.locator("#own").is_hidden())
+        for sel in ("#id", "#tools", "#fire"):
+            b = p.locator(sel).bounding_box()
+            self.assertGreaterEqual(b["x"], 0)
+            self.assertLessEqual(b["x"] + b["width"], 390, sel)
+        p.evaluate("vg.select('home-server')")
+        p.wait_for_selector("#card.on h1:text-is('Home server')")
+        p.wait_for_selector("#text:has-text('Restart it only in the morning')")
+        p.click("#kin button:has-text('Server rack')")
+        p.wait_for_selector("#card.on h1:text-is('Server rack')")
+
+    def test_your_own_empty_vault_offers_the_example(self):
+        p = self.galaxy()
+        self.assertIn("1 neuron ·", p.locator("#count").text_content())
+        p.click("#own:has-text('See a full example')")
+        p.wait_for_selector("#count:has-text('180 neurons')")
+        p.evaluate("vg.select('tool-wall')")
+        p.wait_for_selector("#text:has-text('French cleats')")
+
+    def test_pure_black_glass(self):
+        p = self.open(demo="dense")
+        self.assertEqual(p.evaluate("[getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).backgroundImage]"), ["rgb(0, 0, 0)", "none"])
+        for tab in ("note", "talk", "archive"):
+            p.click("[data-tab=%s]" % tab)
+            p.wait_for_selector("#tabs [data-tab=%s][aria-selected=true]" % tab)
+            p.wait_for_selector("#list .it >> nth=9")
+            self.assertGreaterEqual(p.locator("#list .it").count(), 12)
+            for sel in ("#page", "#list .it >> nth=1"):      # nothing between you and the black is more than a tenth filled
+                fill = p.locator(sel).evaluate("e => (getComputedStyle(e).backgroundColor.match(/[\\d.]+/g) || [])[3] ?? 1")
+                self.assertLessEqual(float(fill), .1, (tab, sel))
+        p.click("a:has-text('3D view')")
+        p.wait_for_selector("#count:has-text('180 neurons')")
 
 
 if __name__ == "__main__":

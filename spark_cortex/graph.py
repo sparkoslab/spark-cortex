@@ -6,9 +6,12 @@ import hashlib
 import math
 import random
 import re
+import tempfile
+import threading
 import time
 
-WIKI = re.compile(r"\[\[([^\]|#]+)")
+from . import Problem
+
 WORD = re.compile(r"[a-z0-9]{3,}")
 STOP = {
     "the", "and", "for", "with", "that", "this", "from", "are", "was", "were",
@@ -20,28 +23,21 @@ STOP = {
 
 
 def _arm(arm, u):
-    a = 0.35 + arm * 2.094 + 5.0 * u
-    r = 0.07 + 1.48 * (u ** 1.12)
-    return [round(math.cos(a) * r, 4), round(0.17 * u * math.sin(5.2 * u + arm * 2.1), 4), round(math.sin(a) * r, 4)]
+    """A point on one of the six arms. u: 0 at the core, 1 at the tip."""
+    a = 0.35 + arm * math.tau / 6 + 3.3 * u
+    r = 0.07 + 1.43 * u ** 1.12
+    return [round(math.cos(a) * r, 4), round(0.13 * u * math.sin(4.0 * u + arm * 2.1), 4), round(math.sin(a) * r, 4)]
 
 
+# one arm each; a tag with the id puts a note on that arm, otherwise its words decide
 LOBES = [
-    ("ai", "Local AI & Models", "AI", _arm(2, 0.37), "model models llm agent local cloud tiny session handoff mcp context token memory prompt"),
-    ("home", "Home Lab & Server", "Home", _arm(1, 0.39), "server home backup backups disk closet timer nightly restore system network lan"),
-    ("builds", "3D Printing & Builds", "Builds", _arm(0, 0.42), "printer print filament petg pla nozzle bed level brackets shelf workbench furniture"),
-    ("electronics", "Electronics & Sensors", "Hardware", _arm(1, 0.90), "pump relay relays float switch lamp voltage current wire wiring sensor electronics drawer parts"),
-    ("rules", "Rules & Guides", "Rules", _arm(2, 0.88), "rule rules safety guide howto never always plain answers buying check unattended"),
-    ("archive", "Sessions & Archive", "Sessions", _arm(0, 0.90), "session conversation retired archive history changed earlier"),
+    ("ai", "Local AI & Models", "AI", _arm(0, 0.55), "model models llm agent local cloud tiny session handoff mcp context token memory prompt"),
+    ("home", "Home Lab & Server", "Home", _arm(1, 0.55), "server home backup backups disk closet timer nightly restore system network lan"),
+    ("builds", "3D Printing & Builds", "Builds", _arm(2, 0.55), "printer print filament petg pla nozzle bed level brackets shelf workbench furniture"),
+    ("electronics", "Electronics & Sensors", "Hardware", _arm(3, 0.55), "pump relay relays float switch lamp voltage current wire wiring sensor electronics drawer parts"),
+    ("rules", "Rules & Guides", "Rules", _arm(4, 0.55), "rule rules safety guide howto never always plain answers buying check unattended"),
+    ("archive", "Sessions & Archive", "Sessions", _arm(5, 0.55), "session conversation retired archive history changed earlier"),
 ]
-
-STRETCH = {
-    "builds": (0, 0.05, 0.82),
-    "home": (1, 0.05, 0.82),
-    "ai": (2, 0.05, 0.80),
-    "archive": (0, 0.78, 1.06),
-    "electronics": (1, 0.78, 1.06),
-    "rules": (2, 0.78, 1.06),
-}
 
 LOBE_KEYWORDS = [set(l[4].split()) for l in LOBES]
 
@@ -55,6 +51,9 @@ def _pick_lobe(key, kind, tags, title, text):
         return 5
     if kind == "rule":
         return 4
+    for i, lobe in enumerate(LOBES):
+        if lobe[0] in tags:
+            return i
     bag = set(_words(f"{key} {title} {' '.join(tags)} {text[:400]}"))
     scores = [len(bag & kw) for kw in LOBE_KEYWORDS]
     best = max(range(len(scores)), key=lambda i: (scores[i], -i))
@@ -79,32 +78,50 @@ def _parse_ts(val):
 
 
 def _place_nodes(items):
+    """The oldest memories sit near the core, the newest at the tips."""
     by_lobe = defaultdict(list)
     for idx, it in enumerate(items):
         by_lobe[it["lobe"]].append(idx)
-
     pos = {}
-    for lidx, members in by_lobe.items():
-        lobe_id = LOBES[lidx][0]
-        cx, cy, cz = LOBES[lidx][3]
-        members_sorted = sorted(members, key=lambda i: items[i]["mtime"])
-        n = max(1, len(members_sorted))
-        for rank, i in enumerate(members_sorted):
-            it = items[i]
-            rng = random.Random("spark-cortex:" + it["id"])
-            if lobe_id in STRETCH:
-                arm_i, u0, u1 = STRETCH[lobe_id]
-                u = u0 + (u1 - u0) * ((rank + 0.5) / n)
-                bx, by, bz = _arm(arm_i, u)
-                spread = 0.14
-            else:
-                bx, by, bz = cx, cy, cz
-                spread = 0.22
-            px = round(bx + rng.gauss(0, spread), 4)
-            py = round(by + rng.gauss(0, spread * 0.55), 4)
-            pz = round(bz + rng.gauss(0, spread), 4)
-            pos[it["id"]] = (px, py, pz)
+    for arm, members in by_lobe.items():
+        members.sort(key=lambda i: (items[i]["mtime"], items[i]["id"]))
+        n = len(members)
+        for rank, i in enumerate(members):
+            rng = random.Random("spark-cortex:" + items[i]["id"])
+            u = (rank + 0.5) / n
+            wide = (0.035 + 0.05 * u) * (1 + min(1.0, n / 300))              # more memories, a wider arm
+            x, y, z = _arm(arm, u)
+            pos[items[i]["id"]] = (round(x + rng.gauss(0, wide), 4), round(y + rng.gauss(0, wide * 0.7), 4), round(z + rng.gauss(0, wide), 4))
     return pos
+
+
+_lock = threading.Lock()
+_example = None
+
+
+def current(cortex):
+    """The graph of this vault, worked out again only after something changed."""
+    cortex.vault.sync()
+    rev = (cortex.vault.index.state("rev"), cortex.sessions.index.state("rev"))
+    kept = getattr(cortex, "_graph", None)
+    if not kept or kept[0] != rev:
+        kept = cortex._graph = (rev, build_graph(cortex))
+    return kept[1]
+
+
+def example():
+    """The made-up homelab: 180 memories. Written to a temporary folder, read like any vault, kept in memory."""
+    global _example
+    with _lock:
+        if _example is None:
+            from .core import Cortex
+            with tempfile.TemporaryDirectory(prefix="spark-cortex-galaxy-") as tmp:
+                c = Cortex(tmp, "dense")
+                try:
+                    _example = build_graph(c)
+                finally:
+                    c.close()
+        return _example
 
 
 def build_graph(cortex):
@@ -113,25 +130,32 @@ def build_graph(cortex):
     key_to_idx = {}
 
     # 1) Live Markdown vault notes
-    for meta in cortex.vault.list():
-        card = cortex.vault.card(meta["key"])
-        raw = card.get("text", "")
-        title = card.get("title") or meta["key"]
-        desc = card.get("description") or ""
-        tags = card.get("tags") or []
-        kind = card.get("type") or "note"
-        lobe = _pick_lobe(meta["key"], kind, tags, title, raw)
+    vault = cortex.vault
+    with vault.index.lock:
+        bodies = {r["key"]: r["body"] for r in vault.index.rows("SELECT key, body FROM docs WHERE kind='note'")}
+        targets, known = defaultdict(list), {}
+        for src, target in vault.index.rows("SELECT src, target FROM links"):
+            if target not in known:
+                try:
+                    known[target] = target if target in bodies else vault.find(target)
+                except Problem:
+                    known[target] = None                         # a link to a note nobody wrote yet
+            targets[src].append(known[target])
+        listed = vault.list()
+    for card in listed:
+        body = bodies.get(card["key"], "")
+        text = re.sub(r"\[\[([^\]|#]+)[^\]]*\]\]", lambda m: m.group(1).replace("-", " "), re.sub(r"\A\s*# .*\n+", "", body)).strip()
         items.append({
-            "id": meta["key"],
-            "title": title,
-            "desc": desc or raw.splitlines()[0].lstrip("# ").strip()[:150],
-            "excerpt": raw[:900],
-            "lobe": lobe,
-            "mtime": _parse_ts(card.get("updated")),
-            "links": [m.strip().lower().replace(" ", "-") for m in WIKI.findall(raw)],
-            "words": set(_words(f"{title} {desc} {raw[:500]}")),
-            "size": len(raw.encode("utf-8")),
-            "kind": kind,
+            "id": card["key"],
+            "title": card["title"],
+            "desc": (card["description"] or text.split("\n", 1)[0])[:150],
+            "excerpt": text[:900],
+            "lobe": _pick_lobe(card["key"], card["type"], card["tags"], card["title"], body),
+            "mtime": _parse_ts(card["updated"]),
+            "links": [t for t in targets[card["key"]] if t],
+            "words": set(_words(f"{card['title']} {card['description']} {text[:500]}")),
+            "size": len(body.encode("utf-8")),
+            "kind": card["type"],
         })
 
     # 2) Eternal sessions as glowing conversation nodes linked to the notes they used
@@ -204,19 +228,18 @@ def build_graph(cortex):
         for w in it["words"]:
             df[w] += 1
 
-    for i, a in enumerate(items):
-        scored = []
-        for j, b in enumerate(items):
-            if i == j:
-                continue
-            shared = a["words"] & b["words"]
-            if not shared:
-                continue
-            sc = sum(1.0 / math.sqrt(max(1, df[w])) for w in shared)
-            if sc >= 0.85:
-                scored.append((sc, j))
-        scored.sort(reverse=True)
-        for _, j in scored[:3]:
+    having = defaultdict(list)
+    for i, it in enumerate(items):
+        for w in it["words"]:
+            if df[w] <= 200:                                     # a word in more notes than that adds under 0.07 and costs most of the time
+                having[w].append(i)
+    for i, it in enumerate(items):
+        score = defaultdict(float)
+        for w in sorted(it["words"]):
+            for j in having.get(w, ()):
+                score[j] += 1.0 / math.sqrt(df[w])
+        score.pop(i, None)
+        for sc, j in sorted(((sc, j) for j, sc in score.items() if sc >= 0.85), key=lambda x: (-x[0], x[1]))[:3]:
             add_edge(i, j, 1)
 
     by_lobe = defaultdict(list)

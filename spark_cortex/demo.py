@@ -6,7 +6,7 @@ import re
 import time
 from pathlib import Path
 
-from . import Problem, config, files, notes
+from . import Problem, config, files, galaxy, notes
 from .vault import ARCHIVE, TRAIL
 
 CLOUD, LOCAL, TINY = "Cloud model", "Local model", "Tiny model"
@@ -64,17 +64,20 @@ TALK = {"main": ("Main session", [
 ])}
 
 
-def fill(data):
-    """Writes the workshop to an empty folder, before the vault is opened there."""
+def fill(data, dense=False):
+    """Writes the workshop to an empty folder, before the vault is opened there. dense: with the big homelab of galaxy.py around it."""
+    cards, before, talks = NOTES, EARLIER, TALK
+    if dense:
+        cards, before, talks = NOTES + galaxy.notes(), EARLIER + galaxy.earlier(), {**TALK, **galaxy.talks()}
     vault, now = Path(data) / "vault", time.time()
     old = vault / ARCHIVE
     old.mkdir(parents=True)
     text = lambda by, days, kind, tags, about, body: notes.change(body + "\n", {"description": about or None, "type": kind, "tags": tags.split() or None, "by": by, "updated": files.now(now - days * DAY)})        # noqa: E731
-    for days, by, key, kind, tags, about, body in NOTES:
+    for days, by, key, kind, tags, about, body in cards:
         raw = text(by, days, kind, tags, about, body)
         (vault / (key + ".md")).write_text(notes.change(raw, {"replaces": [REPLACES[key]]}) if key in REPLACES else raw, encoding="utf-8")
     lines = []
-    for days, by, did, key, why, kind, body in EARLIER:
+    for days, by, did, key, why, kind, body in before:
         at = now - days * DAY
         kept = "%s.%s.md" % (key, time.strftime("%Y%m%d-%H%M%S", time.gmtime(at)))
         (old / kept).write_text(text("You", days + 20, kind, "", "", body), encoding="utf-8")
@@ -82,7 +85,7 @@ def fill(data):
     (old / TRAIL).write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
     talk = Path(data) / "sessions"
     talk.mkdir()
-    for id, (title, turns) in TALK.items():
+    for id, (title, turns) in talks.items():
         out = [{"session": id, "title": title, "at": files.now(now - turns[0][0] * DAY)}]
         for i, (days, who, by, said, used) in enumerate(turns):
             out.append({"at": files.now(now - days * DAY + i * 40), "who": who, "by": by, "text": said, **({"used": used} if used else {})})

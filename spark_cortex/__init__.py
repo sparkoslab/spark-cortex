@@ -1,5 +1,5 @@
 """Spark Cortex: one brain vault and one endless conversation, shared by every AI model you use."""
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 
 class Problem(Exception):

@@ -171,20 +171,22 @@ function sculpt(){ // starlight and mist gather on the real stars and the real f
   const n=G.nodes,F=G.F,M=touch?20000:38000,D=new Float32Array(M*4),long=[];for(let i=0;i<E;i++)if(G.len[i]>.3)long.push(i);
   const along=(e,t)=>{const o=e*16,s=1-t;return [0,1,2].map(c=>s*s*s*F[o+c]+3*s*s*t*F[o+6+c]+3*s*t*t*F[o+9+c]+t*t*t*F[o+3+c])};
   for(let i=0;i<M;i++){const r=rnd();let p,j,b;
-    if(r<.50){const x=n[Math.floor(rnd()*N)];p=[x.x,x.y,x.z];j=.045;b=.30}
-    else if(r<.90&&long.length){p=along(long[Math.floor(rnd()*long.length)],rnd());j=.022;b=.26}
-    else{const a=rnd()*TAU,q=Math.sqrt(rnd())*1.9;p=[cos(a)*q,gauss()*.28,sin(a)*q];j=.05;b=.20}
-    D.set([p[0]+gauss()*j,p[1]+gauss()*j,p[2]+gauss()*j,b*(.35+.65*rnd())],i*4)}
+    if(r<mix(.50,.42,few)){const x=n[Math.floor(rnd()*N)];p=[x.x,x.y,x.z];j=.045;b=.30}
+    else if(r<mix(.90,.80,few)&&long.length){p=along(long[Math.floor(rnd()*long.length)],rnd());j=mix(.022,.030,few);b=.26}
+    else{const a=rnd()*TAU,q=Math.pow(rnd(),mix(.5,1.5,few))*1.9;p=[cos(a)*q,gauss()*.28,sin(a)*q];j=.05;b=.20}
+    D.set([p[0]+gauss()*j,p[1]+gauss()*j,p[2]+gauss()*j,b*(.35+.65*rnd())*mix(1,3.4,few)],i*4)}
   const db=buf(D);dust={n:M,v:vao([[0,db,4,4,0]])};
   const Q=touch?130:210,X=new Float32Array(Q*6);
   for(let i=0;i<Q;i++){const f=i%3===2&&long.length,x=n[Math.floor(rnd()*N)],p=f?along(long[Math.floor(rnd()*long.length)],.2+.6*rnd()):[x.x,x.y,x.z];
-    X.set([p[0]+gauss()*.05,p[1]+gauss()*.05,p[2]+gauss()*.05,f?.13+.12*rnd():.16+.22*rnd(),rnd(),.045+.055*rnd()],i*6)}
+    X.set([p[0]+gauss()*.05,p[1]+gauss()*.05,p[2]+gauss()*.05,f?.13+.12*rnd():.16+.22*rnd(),rnd(),(.045+.055*rnd())*mix(1,1.5,few)],i*6)}
   const xb=buf(X);mist={n:Q,v:vao([[0,xb,4,6,0],[1,xb,2,6,4]])};
   const K=touch?420:800,m=new Float32Array(K*4);for(let i=0;i<K;i++)m.set([rnd()*3.6,rnd()*3.6,rnd()*3.6,rnd()],i*4);
   const mb=buf(m);motes={n:K,v:vao([[0,mb,4,4,0]])};
 }
 
 /* ───────── graph ───────── */
+const GALAXY=new URLSearchParams(location.search).get("galaxy"),wish=(p,q="")=>"api/"+p+"?"+new URLSearchParams({...(GALAXY?{galaxy:GALAXY}:{}),...(q?{id:q}:{})});
+let few=0; // 0: thousands of notes, 1: a couple of hundred or less. A small web gets larger stars and stronger strands, so it glows like a full one
 let G=null,ix=new Map(),adj=[],N=0,E=0,neu,fib,spk;
 let lit,litTo,fire,eLit,eLitTo,eWave,litMoving=0;
 const SEG=touch?20:26,NEVER=-1e4;
@@ -192,12 +194,12 @@ const hash=(a,b)=>{const x=sin(a*127.1+b*311.7)*43758.5453;return x-Math.floor(x
 function sweep(a,b,t){const ra=Math.hypot(a[0],a[2]),rb=Math.hypot(b[0],b[2]),ta=Math.atan2(a[2],a[0]);let d=Math.atan2(b[2],b[0])-ta;d-=Math.round(d/TAU)*TAU;
   const r=mix(ra,rb,t),w=ta+d*t;return [cos(w)*r,mix(a[1],b[1],t),sin(w)*r]}
 function wire(){ // everything that depends on nodes/edges
-  const n=G.nodes,e=G.edges;N=n.length;E=e.length;ix=new Map(n.map((x,i)=>[x.id,i]));
+  const n=G.nodes,e=G.edges;N=n.length;E=e.length;few=clamp(Math.log2(2400/Math.max(1,N))/3.5,0,1);ix=new Map(n.map((x,i)=>[x.id,i]));
   adj=n.map(()=>[]);e.forEach(([a,b,k],i)=>{adj[a].push([b,i,k]);adj[b].push([a,i,k])});
   n.forEach((x,i)=>x.d=adj[i].length);
   const now=Date.now()/1000,P=new Float32Array(N*3),A=new Float32Array(N*4);
-  n.forEach((x,i)=>{P.set([x.x,x.y,x.z],i*3);const hub=clamp(Math.log2(1+x.d)/7.5,0,1),h=hub*hub*hub;
-    A.set([.0024+.0088*h,h,hash(i+1,3),Math.exp(-(now-x.m)/172800)],i*4)});
+  n.forEach((x,i)=>{P.set([x.x,x.y,x.z],i*3);const hub=clamp(Math.log2(1+x.d)/mix(7.5,4.5,few),0,1),h=hub*hub*hub;
+    A.set([mix(.0024,.0046,few)+mix(.0088,.0150,few)*h,mix(h,.16+.84*h,few),hash(i+1,3),Math.exp(-(now-x.m)/172800)],i*4)});
   const oldLit=lit,oldFire=fire;lit=new Float32Array(N).fill(1);litTo=new Float32Array(N).fill(1);fire=new Float32Array(N).fill(NEVER);
   if(oldLit){lit.set(oldLit.subarray(0,N));fire.set(oldFire.subarray(0,N))}
   if(neu)[neu.p,neu.a,neu.l,neu.f].forEach(b=>gl.deleteBuffer(b));
@@ -212,7 +214,7 @@ function wire(){ // everything that depends on nodes/edges
     if(p.l!==q.l){const g=.62*far,A=sweep(L[p.l],L[q.l],1/3),B=sweep(L[p.l],L[q.l],2/3);for(let v=0;v<3;v++){P1[v]=mix(P1[v],A[v],g);P2[v]=mix(P2[v],B[v],g)}}
     for(let v=0;v<3;v++){const w=.05+.13*len,x=P1[v]+j(v+5)*w,y=P2[v]+j(v+9)*w;c1[v]=(-5*pa[v]+18*x-9*y+2*qa[v])/6;c2[v]=(2*pa[v]-9*x+18*y-5*qa[v])/6}
     const hubby=Math.max(p.d,q.d),thin=1/(1+hubby/70),kind=[1,.62,.5][k];
-    F.set([...pa,...qa,...c1,...c2,(.020+.085*thin)*kind*mix(1,.5,far)*(hash(i,17)>.90?5.2:.85),hash(i,2),clamp(Math.log2(hubby)/7,0,1),len],o)});
+    F.set([...pa,...qa,...c1,...c2,(.020+.085*thin)*kind*mix(1,.5,far)*(hash(i,17)>mix(.90,.80,few)?mix(5.2,13.,few):mix(.85,5.6,few)),hash(i,2),clamp(Math.log2(hubby)/7,0,1),len],o)});
   G.F=F;eLit&&(eLit.old=1);const oldE=eLit,oldW=eWave;eLit=new Float32Array(E).fill(1);eLitTo=new Float32Array(E).fill(1);eWave=new Float32Array(E*4);
   if(fib){[fib.b,fib.l,fib.w].forEach(b=>gl.deleteBuffer(b))}
   const T=[];for(let i=0;i<=SEG;i++)T.push(i/SEG,-1,i/SEG,1);
@@ -220,12 +222,12 @@ function wire(){ // everything that depends on nodes/edges
   const inst=b=>[[0,b,3,16,0,1],[1,b,3,16,3,1],[2,b,3,16,6,1],[3,b,3,16,9,1],[4,b,4,16,12,1]];
   fib.v=vao([...inst(fib.b),[5,fib.t,2,2,0],[6,fib.l,1,1,0,1],[7,fib.w,4,4,0,1]]);
   // action potentials ride real fibers
-  const S=Math.min(touch?480:760,E),D=new Float32Array(S*16);
+  const S=Math.min(touch?480:760,Math.round(E*mix(1,.8,few))),D=new Float32Array(S*16);
   for(let i=0;i<S;i++){const s=Math.floor(rnd()*E),r=F.subarray(s*16,s*16+16);D.set(r,i*16);
     if(rnd()<.5){D.set(r.subarray(3,6),i*16);D.set(r.subarray(0,3),i*16+3);D.set(r.subarray(9,12),i*16+6);D.set(r.subarray(6,9),i*16+9)}
     D.set([rnd(),(.10+.12*rnd())/Math.max(.35,r[15]*1.5),.45+.55*rnd(),r[15]],i*16+12)}
   if(spk)gl.deleteBuffer(spk.b);const sb=buf(D);spk={b:sb,n:S,v:vao([...inst(sb),[5,fib.t,2,2,0]])};
-  $("#count").textContent=(innerWidth>640||1)?`${N.toLocaleString()} neurons · ${E.toLocaleString()} synapses`:"";
+  $("#count").innerHTML=`${N.toLocaleString()} neuron${N===1?"":"s"}<i> · ${E.toLocaleString()} synapses</i>`;
   relight();
 }
 const pos=i=>[G.nodes[i].x,G.nodes[i].y,G.nodes[i].z];
@@ -273,7 +275,7 @@ function select(i,quiet){
   box.replaceChildren(...kin.map(([b,,k])=>{const el=document.createElement("button"),s=document.createElement("span"),t=document.createElement("i");
     s.textContent=G.nodes[b].t;t.textContent=["linked","same topic","same days"][k];el.append(s,t);el.onclick=()=>select(b);return el}));
   $("#card").classList.add("on");document.body.classList.add("open");
-  fetch("/api/note?id="+encodeURIComponent(n.id)).then(r=>r.json()).then(d=>{if(sel===i&&(d.excerpt||d.desc))tx.textContent=[d.desc,d.excerpt].filter(Boolean).join("\n\n")}).catch(()=>{});
+  fetch(wish("note",n.id)).then(r=>r.json()).then(d=>{if(sel===i&&(d.excerpt||d.desc))tx.textContent=(d.excerpt||"").startsWith(d.desc)?d.excerpt:[d.desc,d.excerpt].filter(Boolean).join("\n\n")}).catch(()=>{});
   tagSet();
 }
 $("#text").onclick=e=>e.currentTarget.classList.toggle("all");
@@ -433,9 +435,13 @@ function merge(d){let grew=false;for(const n of d.nodes){const i=ix.get(n.id);if
 let build=null;
 function listen(){const dot=$("#live");if(dot)dot.classList.remove("off");
   setInterval(()=>{if(!G||!G.nodes.length||still||document.hidden)return;const i=Math.floor(Math.random()*G.nodes.length);ignite(i,0.9,3)},4800)}
+function example(){ // the made-up homelab says that it is one, and the way to your own notes is one press away
+  const a=$("#own");if(G.example){$("#id b").textContent="Example galaxy";a.href="?galaxy=mine";a.textContent=G.demo?"Show the small demo":"Show my notes"}
+  else if(G.nodes.length<60){a.href="?galaxy=full";a.textContent="See a full example"}
+  a.hidden=!a.textContent}
 async function start(){
-  for(let w=1;;w=Math.min(8,w*2)){try{const r=await fetch("/api/graph");if(!r.ok)throw 0;G=await r.json();break}catch{await new Promise(r=>setTimeout(r,w*1000))}}
-  build=G.build;wire();sculpt();
+  for(let w=1;;w=Math.min(8,w*2)){try{const r=await fetch(wish("graph"));if(!r.ok)throw 0;G=await r.json();break}catch{await new Promise(r=>setTimeout(r,w*1000))}}
+  build=G.build;wire();sculpt();example();
   const mk=(t,l,k)=>{const b=document.createElement("button");b.textContent=t;b.title=l;b.onclick=()=>{toLobe(k);b.scrollIntoView({behavior:"smooth",inline:"center",block:"nearest"})};return b};
   $("#lobes").append(mk("All","Everything",-1),...G.lobes.map((l,i)=>mk(l.short,l.label,i)));tabs();
   Object.assign(goal,HOME());cam.d=goal.d*1.7;cam.yaw=goal.yaw-1.1;ease=.35;T0=last=performance.now();
