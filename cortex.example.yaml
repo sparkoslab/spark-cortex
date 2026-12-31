@@ -1,0 +1,20 @@
+# Spark Cortex settings. Copy to ~/.spark-os/cortex.yaml, or let the Setup page write it.
+
+# Your notes: any folder with Markdown files, for example an Obsidian vault. Left out: ~/.spark-os/cortex/vault
+vault: "~/Notes"
+
+models:
+  # A model on your own computer or network. This is Ollama; LM Studio, llama.cpp and vLLM work the same way
+  - name: "Local model"
+    url: "http://localhost:11434/v1"
+    model: "qwen3:8b"
+    context_tokens: 8192        # how much it can hold. Set it to what your model server really uses
+    wait: 300                   # seconds it may take for one answer
+
+  # A cloud model. Only this file can add one. Your rules, matching notes and the conversation go to that company with every question
+  - name: "Cloud model"
+    url: "https://api.example.com/v1"
+    model: "their-model-name"
+    context_tokens: 128000
+    cloud: true
+    key_env: "MY_CLOUD_KEY"     # the NAME of the environment variable that holds your key. Never the key itself
