@@ -213,6 +213,23 @@ class Command(Case):
         r = self.cli("search", "x", "--vault", "/dev/null/x")
         self.assertEqual((r.returncode, len(r.stderr.splitlines())), (1, 1), r.stderr)
 
+    def test_graph_api(self):
+        self.start(demo=True)
+        g = self.get("graph")
+        self.assertGreaterEqual(len(g["nodes"]), 20)
+        self.assertGreater(len(g["edges"]), 20)
+        self.assertEqual(len(g["lobes"]), 6)
+        first_id = g["nodes"][0]["id"]
+        note = self.get("note?id=" + first_id)
+        self.assertEqual(note["id"], first_id)
+        self.assertTrue(note["title"])
+        import urllib.request
+        for asset in ("cortex3d.html", "cortex3d.js", "icon-cortex-192.png", "icon-cortex-512.png"):
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/{asset}", timeout=5) as r:
+                raw = r.read()
+                self.assertEqual(r.status, 200, asset)
+                self.assertGreater(len(raw), 500, asset)
+
 
 if __name__ == "__main__":
     import unittest

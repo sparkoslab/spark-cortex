@@ -15,6 +15,8 @@ class Gate(unittest.TestCase):
 
     def test_the_page_loads_nothing_from_elsewhere(self):
         for p in (ROOT / "spark_cortex/web").iterdir():
+            if p.suffix.lower() in {".png", ".jpg", ".webp", ".ico"}:
+                continue
             text = p.read_text(encoding="utf-8")
             for sign in ("src=\"http", "@import", "url(http", "<link rel=\"stylesheet\" href=\"http", "fetch('http"):
                 self.assertNotIn(sign, text, p.name)

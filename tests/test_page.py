@@ -144,6 +144,25 @@ class Page(Case):
         p.wait_for_selector(".cards")
         self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), 390)
 
+    def test_cortex3d_webgl(self):
+        self.start(demo=True)
+        self.url, self.bad = "http://localhost:%d" % self.port, []
+        ctx = self.browser.new_context(viewport={"width": 1280, "height": 800})
+        self.addCleanup(ctx.close)
+        p = ctx.new_page()
+        p.set_default_timeout(10000)
+        p.on("pageerror", lambda e: self.bad.append(str(e)))
+        p.on("console", lambda m: self.bad.append(m.text) if m.type == "error" else None)
+        p.on("request", lambda r: self.bad.append("OUTSIDE " + r.url) if r.url.startswith("http") and not r.url.startswith(self.url) else None)
+        self.addCleanup(lambda: self.assertEqual(self.bad, []))
+        p.goto(self.url + "/cortex3d.html")
+        p.wait_for_selector("body.ready")
+        p.wait_for_selector("#lobes button")
+        p.click("#fire")
+        p.wait_for_timeout(800)
+        p.screenshot(path="/tmp/spark_cortex_3d_qc.png")
+        self.assertIn("neurons", (p.locator("#count").text_content() or "").lower())
+
 
 if __name__ == "__main__":
     unittest.main()

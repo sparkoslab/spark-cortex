@@ -16,7 +16,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import Problem, config, models, tools, web
+from . import Problem, config, graph, models, tools, web
 from .core import Cortex
 from .mcp import Server
 from .sessions import MAIN
@@ -33,7 +33,7 @@ class Page:
 
     def build(self):
         site = web.App("Spark Cortex", Path(__file__).resolve().parent / "web")
-        for method, path in (("GET", "state"), ("GET", "notes"), ("GET", "front_door"), ("GET", "card"), ("GET", "search"), ("GET", "recall"), ("GET", "session"), ("GET", "handoff"), ("GET", "archive"), ("GET", "kept"), ("GET", "setup"),
+        for method, path in (("GET", "state"), ("GET", "notes"), ("GET", "front_door"), ("GET", "card"), ("GET", "search"), ("GET", "recall"), ("GET", "session"), ("GET", "handoff"), ("GET", "archive"), ("GET", "kept"), ("GET", "setup"), ("GET", "graph"), ("GET", "note"),
                              ("POST", "add"), ("POST", "write"), ("POST", "retire"), ("POST", "restore"), ("POST", "create"), ("POST", "say"), ("POST", "again"), ("POST", "find"), ("POST", "save"), ("POST", "tool")):
             site.route(method, "/api/" + path, getattr(self, path))
         return site
@@ -59,6 +59,19 @@ class Page:
         c.vault.sync()
         return {"demo": c.demo, "sessions": c.sessions.list(), "models": [{"name": m["name"], "cloud": m["cloud"]} for m in c.settings["models"]], "busy": dict(c.busy), "trouble": dict(c.trouble),
                 "rev": "%s.%s.%s" % (c.vault.root.name, c.vault.index.state("rev"), c.sessions.index.state("rev"))}
+
+
+    def graph(self, r):
+        payload, _ = graph.build_graph(self.c)
+        return payload
+
+    def note(self, r):
+        nid = r.arg("id", "")
+        _, items = graph.build_graph(self.c)
+        it = items.get(nid)
+        if not it:
+            raise Problem("note not found", 404)
+        return {"id": it["id"], "title": it["title"], "desc": it["desc"], "excerpt": it["excerpt"], "mtime": it["mtime"], "size": it["size"]}
 
     def notes(self, r):
         return {"notes": self.c.vault.list()}

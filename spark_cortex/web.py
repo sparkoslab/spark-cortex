@@ -23,7 +23,7 @@ from . import Problem
 
 CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
        "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
-MIME = {".js": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml"}
+MIME = {".js": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}
 BIGGEST = 16_000_000                                         # bytes. A 3,000 page book is about 6 MB of text; this only stops a runaway sender
 COOKIE = "spark_cortex_key"                                  # browsers share cookies between ports, so every Spark app needs its own name
 
