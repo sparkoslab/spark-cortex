@@ -8,7 +8,7 @@ With models at home it works offline. Cloud models are optional, and off until y
 
 ## Try it in three commands
 
-You need Python 3.9 or newer. No model, no account, nothing to install.
+You need Python 3.9 or newer, and git. No model, no account, nothing to install.
 
 ```bash
 git clone https://github.com/sparkoslab/spark-cortex
@@ -23,6 +23,8 @@ Open <http://localhost:8338>. You get a made-up workshop with 16 notes and three
 3. Ask that model: *Where is the ladder?*
 
 The demo's models are small scripts that look things up in the notes and read them out. The notes, the search and the hand-over are the real thing. If the port is taken you get one line that says so. Add `--port 18338`.
+
+> **Tried:** the demo, on a Mac (Python 3.9) and in a bare Linux container (Python 3.14), clicked through in Chromium and in WebKit, the engine Safari uses. **Not proven yet:** Ollama, LM Studio, llama.cpp and cloud models themselves, a real Obsidian on the same folder, a real phone, Windows.
 
 ## What it does
 

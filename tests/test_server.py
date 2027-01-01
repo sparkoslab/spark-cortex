@@ -238,11 +238,12 @@ class Command(Case):
             s.bind(("127.0.0.1", 0))
             s.listen()
             port, d = s.getsockname()[1], self.folder()
-            for more in (["--demo"], []):
+            for more in (["--demo"], ["--dense-demo"], ["--demo", "--lan"], []):
                 r = self.cli("--port", str(port), *more, folder=d)
                 self.assertEqual((r.returncode, r.stdout), (1, ""))
-                self.assertRegex(r.stderr, r"\APort %d is already in use.*Try: python3 -m spark_cortex --port \d+\n\Z" % port)
+                self.assertRegex(r.stderr, r"\APort %d is already in use.*Try: python3 -m spark_cortex %s--port \d+\n\Z" % (port, "".join(w + " " for w in more)))
             self.assertEqual(os.listdir(d), [])              # and a second copy touches nothing
+            self.assertFalse((ROOT / "key").exists())         # nor leaves the key of --lan in the folder it was started from
         self.assertEqual(self.cli("--port", "99999").returncode, 1)
 
     def test_demo_starts_fast_and_cleans_up(self):

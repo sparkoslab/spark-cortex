@@ -107,7 +107,7 @@ class Case(unittest.TestCase):
         if demo:
             self.cortex.actor.pace = .05
         self.site = Page(self.cortex).build()
-        srv = web.start(self.site, argparse.Namespace(port=0, lan=lan, host_name=[]), self.dir)
+        srv = web.start(self.site, argparse.Namespace(port=0, lan=lan, demo=False, dense_demo=False, host_name=[]), self.dir)
         self.port = srv.server_address[1]
         threading.Thread(target=srv.serve_forever, args=(.05,), daemon=True).start()
         self.addCleanup(self.cortex.close)
