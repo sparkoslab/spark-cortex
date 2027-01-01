@@ -2,9 +2,11 @@
 
 One memory for every AI model you use. Your notes and your conversations are plain files on your own disk. Switch models, or cancel one, and the next one carries on where the last one stopped.
 
+With models at home it works offline. Cloud models are optional, and off until you add one: [what they would get](#privacy).
+
 ![The 3D view: 180 linked memories on six arms](docs/galaxy.jpg)
 
-## Try it in ten seconds
+## Try it in three commands
 
 You need Python 3.9 or newer. No model, no account, nothing to install.
 
@@ -130,7 +132,18 @@ python3 scripts/privacy_gate.py         # looks for personal things in every fil
 
 ## Part of Spark OS
 
-It works alone, and with the other [Spark OS Lab](https://github.com/sparkoslab/spark-os) apps: `spark-os install cortex`.
+It works alone, and with the other [Spark OS Lab](https://sparkoslab.github.io) apps: `spark-os install cortex`.
+
+| | |
+|---|---|
+| **Start here** | [Spark OS](https://github.com/sparkoslab/spark-os): one command and one page for everything below |
+| **Home** | [Home](https://github.com/sparkoslab/spark-home) lights, plugs, climate · [Cams](https://github.com/sparkoslab/spark-security-cams) every camera on one page · [Eye](https://github.com/sparkoslab/sparks-eye) weather, earthquakes and aircraft on one map · [VPN](https://github.com/sparkoslab/spark-vpn) a private way into your home |
+| **AI** | [Voice](https://github.com/sparkoslab/spark-voice) talk to your own model · [Cortex](https://github.com/sparkoslab/spark-cortex) one memory for every model · [Room](https://github.com/sparkoslab/spark-room) agents that settle objections before they act · [Switch](https://github.com/sparkoslab/spark-switch) one address for all your models |
+| **Every day** | [Orders](https://github.com/sparkoslab/spark-orders) deliveries from your own mailbox · [GPS](https://github.com/sparkoslab/spark-gps) maps and directions that work offline · [Auto](https://github.com/sparkoslab/spark-auto) your car in 3D · [Stream](https://github.com/sparkoslab/spark-stream) your own films and music · [Remote](https://github.com/sparkoslab/spark-remote) your phone as a trackpad |
+| **3D printing** | [Printer](https://github.com/sparkoslab/spark-printer) watch and steer a Bambu Lab printer · [Glow](https://github.com/sparkoslab/spark-gridfinity-glow) drawers that light up · [Labels](https://github.com/sparkoslab/spark-labels) two-color drawer labels · [AMS Stacker](https://github.com/sparkoslab/spark-ams-stacker) two AMS units over a P2S |
+| **Build it** | [Glass Orb V1](https://github.com/sparkoslab/spark-orb-v1) a glass orb for your desk · [Dual Rack](https://github.com/sparkoslab/spark-dual-rack) a tower for two small AI computers |
+
+Found it useful? A star helps other people find it. Something broken? [Open an issue](https://github.com/sparkoslab/spark-cortex/issues), and leave your keys and addresses out of it.
 
 ## License
 
