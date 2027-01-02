@@ -62,8 +62,11 @@ class App:
             return False
 
     def file_for(self, path):
-        f = (self.web / (path.lstrip("/") or "index.html")).resolve()
-        return f if f.is_relative_to(self.web) and f.is_file() else None
+        try:
+            f = (self.web / (path.lstrip("/") or "index.html")).resolve()
+            return f if f.is_relative_to(self.web) and f.is_file() else None
+        except (OSError, ValueError):                        # a name no file can have: too long, or with a zero byte in it
+            return None
 
 
 def make_handler(app):
@@ -71,6 +74,7 @@ def make_handler(app):
         protocol_version = "HTTP/1.1"
         server_version = app.name
         sys_version = ""
+        timeout = 60                                         # seconds a line may sit there unused. A browser simply opens another one
 
         def log_message(self, *a):
             pass
@@ -113,7 +117,10 @@ def make_handler(app):
             return False
 
         def run(self, method):
-            u = urllib.parse.urlsplit(self.path)
+            try:
+                u = urllib.parse.urlsplit(self.path)
+            except ValueError:
+                return self.fail(400, "bad address")
             path, query = urllib.parse.unquote(u.path), urllib.parse.parse_qs(u.query)
             if not self.allowed(query):
                 return
@@ -129,7 +136,8 @@ def make_handler(app):
                     return self.fail(413, "too big")
                 try:
                     body = json.loads(self.rfile.read(n) or b"{}")
-                except ValueError:
+                    json.dumps(body, ensure_ascii=False).encode()          # half an emoji can't be saved or sent back, so it stops here
+                except (ValueError, RecursionError):
                     return self.fail(400, "not JSON")
                 if not isinstance(body, dict):
                     return self.fail(400, "expected a JSON object")
@@ -153,7 +161,7 @@ def make_handler(app):
         def safely(self, method):
             try:
                 self.run(method)
-            except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            except OSError:                                  # the browser went away, or said nothing for too long
                 self.close_connection = True
 
         def do_GET(self):
@@ -171,6 +179,10 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = sys.platform != "win32"             # on Windows this would let two programs share a port
     request_queue_size = 128
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], OSError):       # a cut line is everyday business, not worth a page of text
+            super().handle_error(request, client_address)
 
 
 def add_arguments(p, port):
@@ -201,6 +213,20 @@ def taken(port):
         return False
 
 
+def kept_key(f):
+    """The key in this file, made once and readable only by you. An empty or cut-off file (a full disk, a crash) gets a new key, because an
+    empty key would let everybody in."""
+    f = Path(f)
+    key = f.read_text(errors="replace").strip() if f.exists() else ""
+    if len(key) < 16:
+        key, new = secrets.token_urlsafe(18), f.with_name(f.name + ".new")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as fh:
+            fh.write(key)
+        os.replace(new, f)
+    return key
+
+
 def start(app, args, data_dir):
     app.hosts.update(h.lower() for h in args.host_name)
     other = args.port + 10000 if args.port < 55536 else args.port - 10000
@@ -208,12 +234,7 @@ def start(app, args, data_dir):
     if args.port and taken(args.port):
         raise SystemExit("Port %d is already in use, maybe by another copy of %s. Try: python3 -m spark_cortex %s--port %d" % (args.port, app.name, words, other))
     if args.lan:
-        f = Path(data_dir) / "key"
-        f.parent.mkdir(parents=True, exist_ok=True)
-        if not f.exists():
-            with open(os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as fh:
-                fh.write(secrets.token_urlsafe(18))
-        app.key = f.read_text().strip()
+        app.key = kept_key(Path(data_dir) / "key")
     try:
         srv = Server(("0.0.0.0" if args.lan else "127.0.0.1", args.port), make_handler(app))
     except (OSError, OverflowError) as e:

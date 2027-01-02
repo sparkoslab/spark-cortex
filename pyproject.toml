@@ -7,7 +7,7 @@ name = "spark-cortex"
 description = "One memory for every AI model you use: plain notes and one endless conversation, on your own disk."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = { text = "PolyForm-Noncommercial-1.0.0" }
 dynamic = ["version"]
 dependencies = []
 

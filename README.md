@@ -1,5 +1,7 @@
 # Spark Cortex
 
+[![License: free for personal use](https://img.shields.io/badge/license-PolyForm_Noncommercial_1.0.0-blue)](LICENSE) [![Commercial use: paid license](https://img.shields.io/badge/commercial_use-paid_license-orange)](COMMERCIAL_LICENSE.md)
+
 One memory for every AI model you use. Your notes and your conversations are plain files on your own disk. Switch models, or cancel one, and the next one carries on where the last one stopped.
 
 With models at home it works offline. Cloud models are optional, and off until you add one: [what they would get](#privacy).
@@ -149,4 +151,8 @@ Found it useful? A star helps other people find it. Something broken? [Open an i
 
 ## License
 
-MIT. Not made by or connected with Obsidian, Ollama, LM Studio, OpenAI, Anthropic or the other makers named here.
+**Free for personal use**: your home, your home lab, learning and hobby projects, under the [PolyForm Noncommercial License 1.0.0](LICENSE). **If you use it to make money, you need a paid license**: [what counts, and how to get one](COMMERCIAL_LICENSE.md).
+
+Everything up to commit [`adcb57d`](https://github.com/sparkoslab/spark-cortex/tree/adcb57d) came out under MIT, and those copies stay MIT.
+
+Not made by or connected with Obsidian, Ollama, LM Studio, OpenAI, Anthropic or the other makers named here.
